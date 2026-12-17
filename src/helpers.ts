@@ -9,33 +9,39 @@ import { hasChildren, AnyNode, ParentNode } from "domhandler";
  * @returns Remaining nodes that aren't contained by other nodes.
  */
 export function removeSubsets(nodes: AnyNode[]): AnyNode[] {
-    let idx = nodes.length;
+    // Iterating the set also drops repeats, keeping the first occurrence.
+    const members = new Set(nodes);
+    // Ancestors already walked, and whether they are inside a member.
+    const known = new Map<ParentNode, boolean>();
+    let kept = 0;
 
     /*
-     * Check if each node (or one of its ancestors) is already contained in the
-     * array.
+     * `forEach` visits the set in insertion order; `for...of` over a set is not
+     * available with the ES5 target used for the CommonJS build.
      */
-    while (--idx >= 0) {
-        const node = nodes[idx];
-
-        /*
-         * Remove the node if it is not unique.
-         * We are going through the array from the end, so we only
-         * have to check nodes that preceed the node under consideration in the array.
-         */
-        if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
-            nodes.splice(idx, 1);
-            continue;
+    members.forEach((node) => {
+        let ancestor = node.parent;
+        while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
+            ancestor = ancestor.parent;
         }
-
-        for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
-            if (nodes.includes(ancestor)) {
-                nodes.splice(idx, 1);
-                break;
-            }
+        const contained =
+            ancestor !== null &&
+            (members.has(ancestor) || known.get(ancestor) === true);
+        for (
+            let walked = node.parent;
+            walked && walked !== ancestor;
+            walked = walked.parent
+        ) {
+            known.set(walked, contained);
         }
-    }
+        if (!contained) {
+            // Only write when the slot changes, so an unchanged input is never written to.
+            if (nodes[kept] !== node) nodes[kept] = node;
+            kept++;
+        }
+    });
 
+    if (kept !== nodes.length) nodes.length = kept;
     return nodes;
 }
 /**
@@ -135,7 +141,12 @@ export function compareDocumentPosition(
  * @returns Collection of unique nodes, sorted in document order.
  */
 export function uniqueSort<T extends AnyNode>(nodes: T[]): T[] {
-    nodes = nodes.filter((node, i, arr) => !arr.includes(node, i + 1));
+    // Keep the last occurrence of each node, as `includes(node, index + 1)` did; `filter` skips holes.
+    const lastIndex = new Map<T, number>();
+    for (let index = 0; index < nodes.length; index++) {
+        if (index in nodes) lastIndex.set(nodes[index], index);
+    }
+    nodes = nodes.filter((node, index) => lastIndex.get(node) === index);
 
     nodes.sort((a, b) => {
         const relative = compareDocumentPosition(a, b);
