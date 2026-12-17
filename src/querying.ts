@@ -108,11 +108,62 @@ export function findOne(
     const searchedNodes = Array.isArray(nodes) ? nodes : [nodes];
     for (let i = 0; i < searchedNodes.length; i++) {
         const node = searchedNodes[i];
-        if (isTag(node) && test(node)) {
-            return node;
+        if (isTag(node) && test(node)) return node;
+        if (!(recurse && hasChildren(node))) continue;
+        const { children } = node;
+        if (children.length > 0) {
+            const found = findOneNested(test, children, 1);
+            if (found) return found;
         }
-        if (recurse && hasChildren(node) && node.children.length > 0) {
-            const found = findOne(test, node.children, true);
+    }
+
+    return null;
+}
+
+/**
+ * `findOne` that recurses for the first levels of nesting only.
+ *
+ * @param test Function to test nodes on.
+ * @param nodes Array of nodes to search.
+ * @param depth Number of levels above `nodes` that were searched recursively.
+ * @returns The first node that passes `test`.
+ */
+function findOneNested(
+    test: (elem: Element) => boolean,
+    nodes: AnyNode[],
+    depth: number,
+): Element | null {
+    if (depth > 256) {
+        // Continue with an explicit stack of child lists, innermost last.
+        const nodeStack: AnyNode[][] = [nodes];
+        const indexStack = [0];
+        while (nodeStack.length > 0) {
+            const top = nodeStack.length - 1;
+            const list = nodeStack[top];
+            if (indexStack[top] >= list.length) {
+                nodeStack.pop();
+                indexStack.pop();
+                continue;
+            }
+            const node = list[indexStack[top]++];
+            if (isTag(node) && test(node)) return node;
+            if (!hasChildren(node)) continue;
+            const { children } = node;
+            if (children.length > 0) {
+                nodeStack.push(children);
+                indexStack.push(0);
+            }
+        }
+        return null;
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (isTag(node) && test(node)) return node;
+        if (!hasChildren(node)) continue;
+        const { children } = node;
+        if (children.length > 0) {
+            const found = findOneNested(test, children, depth + 1);
             if (found) return found;
         }
     }
@@ -132,11 +183,7 @@ export function existsOne(
     test: (elem: Element) => boolean,
     nodes: AnyNode[] | ParentNode,
 ): boolean {
-    return (Array.isArray(nodes) ? nodes : [nodes]).some(
-        (node) =>
-            (isTag(node) && test(node)) ||
-            (hasChildren(node) && existsOne(test, node.children)),
-    );
+    return findOne(test, nodes) !== null;
 }
 
 /**
