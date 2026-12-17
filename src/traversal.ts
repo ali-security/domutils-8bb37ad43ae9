@@ -48,9 +48,10 @@ export function getSiblings(elem: AnyNode): AnyNode[] {
     const siblings = [elem];
     let { prev, next } = elem;
     while (prev != null) {
-        siblings.unshift(prev);
+        siblings.push(prev);
         ({ prev } = prev);
     }
+    if (siblings.length > 1) siblings.reverse();
     while (next != null) {
         siblings.push(next);
         ({ next } = next);

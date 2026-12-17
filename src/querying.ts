@@ -36,41 +36,55 @@ export function find(
     limit: number,
 ): AnyNode[] {
     const result: AnyNode[] = [];
+
+    if (!recurse) {
+        const searchedNodes = Array.isArray(nodes) ? nodes : [nodes];
+        // Read indices and the live length, as the stack below reads them.
+        for (let i = 0; i < searchedNodes.length; i++) {
+            const elem = searchedNodes[i];
+            if (!test(elem)) continue;
+            result.push(elem);
+            if (--limit <= 0) break;
+        }
+        return result;
+    }
     /** Stack of the arrays we are looking at. */
     const nodeStack: AnyNode[][] = [Array.isArray(nodes) ? nodes : [nodes]];
     /** Stack of the indices within the arrays. */
     const indexStack = [0];
 
     for (;;) {
+        const top = nodeStack.length - 1;
+
         // First, check if the current array has any more elements to look at.
-        if (indexStack[0] >= nodeStack[0].length) {
+        if (indexStack[top] >= nodeStack[top].length) {
             // If we have no more arrays to look at, we are done.
             if (indexStack.length === 1) {
                 return result;
             }
 
             // Otherwise, remove the current array from the stack.
-            nodeStack.shift();
-            indexStack.shift();
+            nodeStack.pop();
+            indexStack.pop();
 
             // Loop back to the start to continue with the next array.
             continue;
         }
 
-        const elem = nodeStack[0][indexStack[0]++];
+        const elem = nodeStack[top][indexStack[top]++];
 
         if (test(elem)) {
             result.push(elem);
             if (--limit <= 0) return result;
         }
 
-        if (recurse && hasChildren(elem) && elem.children.length > 0) {
+        if (hasChildren(elem) && elem.children.length > 0) {
             /*
              * Add the children to the stack. We are depth-first, so this is
              * the next array we look at.
              */
-            indexStack.unshift(0);
-            nodeStack.unshift(elem.children);
+            indexStack.push(0);
+            nodeStack.push(elem.children);
         }
     }
 }
@@ -205,26 +219,28 @@ export function findAll(
     const indexStack = [0];
 
     for (;;) {
-        if (indexStack[0] >= nodeStack[0].length) {
+        const top = nodeStack.length - 1;
+
+        if (indexStack[top] >= nodeStack[top].length) {
             if (nodeStack.length === 1) {
                 return result;
             }
 
             // Otherwise, remove the current array from the stack.
-            nodeStack.shift();
-            indexStack.shift();
+            nodeStack.pop();
+            indexStack.pop();
 
             // Loop back to the start to continue with the next array.
             continue;
         }
 
-        const elem = nodeStack[0][indexStack[0]++];
+        const elem = nodeStack[top][indexStack[top]++];
 
         if (isTag(elem) && test(elem)) result.push(elem);
 
         if (hasChildren(elem) && elem.children.length > 0) {
-            indexStack.unshift(0);
-            nodeStack.unshift(elem.children);
+            indexStack.push(0);
+            nodeStack.push(elem.children);
         }
     }
 }
